@@ -6,22 +6,29 @@ Properties projectProperties = new Properties()
 projectProperties.load(rootProject.file('gradle.properties').newDataInputStream())
 
 Properties localProperties = new Properties()
-localProperties.load(project.rootProject.file('local.properties').newDataInputStream())
+File localPropertiesFile = rootProject.file('local.properties')
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withInputStream { localProperties.load(it) }
+}
 
 android {
-    compileSdkVersion 33
+    namespace 'org.javia.arity'
+    compileSdk 37
 
     defaultConfig {
-        minSdkVersion 14
-        targetSdkVersion 33
+        minSdk 14
     }
     buildTypes {
         release {
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.txt'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.txt'
         }
     }
-    lintOptions {
+    lint {
         abortOnError false
+        targetSdk 37
+    }
+    testOptions {
+        targetSdk 37
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
@@ -83,12 +90,20 @@ afterEvaluate {
 }
 
 signing {
-    useInMemoryPgpKeys(
-            localProperties.getProperty("signing.keyId"),
-            localProperties.getProperty("signing.key"),
-            localProperties.getProperty("signing.password"),
-    )
+    if (localProperties.getProperty("signing.key") != null) {
+        useInMemoryPgpKeys(
+                localProperties.getProperty("signing.keyId"),
+                localProperties.getProperty("signing.key"),
+                localProperties.getProperty("signing.password"),
+        )
+    }
     sign publishing.publications
+}
+
+// Only sign when publishing to Maven Central, so publishToMavenLocal works without signing keys.
+gradle.taskGraph.whenReady { graph ->
+    boolean remote = graph.hasTask("${project.path}:publish")
+    tasks.withType(Sign).configureEach { enabled = remote }
 }
 
 dependencies {
